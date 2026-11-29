@@ -1,0 +1,37 @@
+name: Track Daily FTP Storage (MB)
+
+on:
+  schedule:
+    # Runs every day at midnight UTC
+    - cron: '0 0 * * *'
+  workflow_dispatch: # Allows you to run it manually anytime
+
+jobs:
+  check-ftp-usage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install lftp
+        run: sudo apt-get update && sudo apt-get install -y lftp
+
+      - name: Check FTP space used in MB
+        id: ftp_check
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST1 }}
+          FTP_USER: ${{ secrets.FTP_USER1 }}
+          FTP_PASS: ${{ secrets.FTP_PASS1 }}
+        run: |
+          # Gets total size in MB from your FTP root directory
+          USAGE_MB=$(lftp -u "$FTP_USER","$FTP_PASS" "$FTP_HOST" -e "set ssl:verify-certificate no; du -sm .; bye" | awk '{print $1}')
+          DATE=$(date -u +"%Y-%m-%d")
+          echo "$DATE: ${USAGE_MB} MB used" >> ftp-usage-log.txt
+
+      - name: Save daily log to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@://github.com"
+          git add ftp-usage-log.txt
+          git commit -m "Log daily FTP usage" || exit 0
+          git push
